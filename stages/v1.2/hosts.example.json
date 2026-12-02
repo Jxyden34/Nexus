@@ -1,0 +1,17 @@
+{
+  "pocketoracle": {
+    "enabled": true
+  },
+  "darkmatter": {
+    "enabled": true,
+    "ssh_target": "monitor@darkmatter.lan.example"
+  },
+  "blackwall": {
+    "enabled": true,
+    "ssh_target": "monitor@blackwall.lan.example"
+  },
+  "calisto": {
+    "enabled": true,
+    "ssh_target": "monitor@calisto.lan.example"
+  }
+}

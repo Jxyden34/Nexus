@@ -1,0 +1,26 @@
+{
+  "intents": [
+    {
+      "name": "StartHealthJobIntent",
+      "samples": [
+        "start a nexus health check",
+        "check nexus status",
+        "check my nexus services",
+        "start a health check",
+        "check the hermes gateway",
+        "check the alexa bridge"
+      ]
+    },
+    {
+      "name": "CheckJobIntent",
+      "samples": [
+        "what is the result of my last check",
+        "get my last check result",
+        "how is my last check going",
+        "check my last job",
+        "tell me my check result",
+        "has my check finished"
+      ]
+    }
+  ]
+}

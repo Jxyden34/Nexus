@@ -1,0 +1,5 @@
+{
+  "version":"1.0",
+  "session":{"new":true,"sessionId":"SessionId.nexus-v12-test","user":{"userId":"nexus-v12-test"}},
+  "request":{"type":"IntentRequest","requestId":"EdwRequestId.nexus-v12-start","locale":"en-GB","intent":{"name":"StartHomelabJobIntent","confirmationStatus":"NONE"}}
+}

@@ -1,0 +1,12 @@
+{
+  "name": "StartHomelabJobIntent",
+  "samples": [
+    "start a homelab health check",
+    "check my homelab",
+    "check all my servers",
+    "check my server health",
+    "start a server check",
+    "run a homelab status check",
+    "check the home servers"
+  ]
+}

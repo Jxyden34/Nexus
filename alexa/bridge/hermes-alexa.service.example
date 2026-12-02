@@ -1,0 +1,21 @@
+# Reference user-level systemd unit; review paths, binding and firewall.
+# Copy to ~/.config/systemd/user/hermes-alexa.service only when setting up
+# a new installation, NOT to replace a functioning service without a backup.
+[Unit]
+Description=Alexa to Hermes Nexus HTTP bridge
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/projects/alexa-private-ai/bridge/server.py
+Environment=BRIDGE_HOST=127.0.0.1
+Environment=BRIDGE_PORT=8765
+Environment=HERMES_URL=http://127.0.0.1:8642/v1/chat/completions
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,85 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "nexus",
+      "intents": [
+        {
+          "name": "ChatIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "tell me {query}",
+            "tell me about {query}",
+            "ask nexus {query}",
+            "explain {query}",
+            "help me understand {query}",
+            "remember {query}",
+            "what is {query}",
+            "how does {query}"
+          ]
+        },
+        {
+          "name": "ClearHistoryIntent",
+          "samples": [
+            "clear conversation history",
+            "clear my conversation",
+            "forget this conversation"
+          ]
+        },
+        {
+          "name": "StartHealthJobIntent",
+          "samples": [
+            "start a nexus health check",
+            "check nexus status",
+            "start a health check",
+            "check the hermes gateway"
+          ]
+        },
+        {
+          "name": "CheckJobIntent",
+          "samples": [
+            "what is the result of my last check",
+            "check my last job",
+            "has my check finished",
+            "tell me my check result"
+          ]
+        },
+        {
+          "name": "StartHomelabJobIntent",
+          "samples": [
+            "check my homelab",
+            "check all my servers",
+            "start a homelab health check",
+            "check my server health",
+            "run a homelab status check"
+          ]
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.RepeatIntent",
+          "samples": []
+        }
+      ],
+      "types": []
+    }
+  }
+}

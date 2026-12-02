@@ -1,206 +1,136 @@
-# Alexa Private AI — Hermes Skill
+# Nexus 🤖
 
-Talk to your local Hermes AI agent through Amazon Echo devices.
+<img src="assets/Nexus-Icon-108x108.png" alt="Nexus logo" width="90" />
 
-**Architecture:**
+**A self-hosted AI voice assistant for conversations, monitoring and secure background automation.**
 
-```
-Echo → Alexa Skill → AWS Lambda → HTTPS → Caddy → Hermes Gateway (local)
-                                       ↑
-                             Let's Encrypt cert on DuckDNS domain
-```
+Nexus connects an Amazon Alexa custom skill to a locally hosted AI agent, a durable job queue and a restricted tool API. It is designed for **your** servers and services, not one particular homelab or hardware setup.
 
-## Prerequisites
+**Release status:** v1.2.0 is the last verified release. The generic host configuration in v1.3.0 is currently in development and has not been live-verified.
 
-- AWS account (free tier works)
-- Alexa Developer account
-- DuckDNS domain with A record pointing to your public IP
-- Router port-forwarding external port 8443 → your ProBook:8443
-- Hermes gateway running on port 8642
-- Caddy reverse proxy running with TLS (see previous setup)
+## What Nexus can do
 
-## 1. Local HTTPS Gateway (Done)
+- Converse through Alexa using Hermes Agent and a compatible AI model backend, including Ollama.
+- Queue authenticated jobs in SQLite and retrieve their results by voice.
+- Perform read-only Linux monitoring without exposing arbitrary shell commands.
+- Monitor local and remote hosts over validated, key-based SSH.
+- Optionally check Docker, NVIDIA GPUs, Ollama, systemd services, Kubernetes and Grafana.
+- Enforce tool, host and argument allowlists at the API and queue boundaries.
 
-Your local stack should already be running:
+Alexa, AWS and Cloudflare are still used for voice transport even when the model runs locally. Nexus does not automatically repair servers or operate smart-home devices.
 
-- **Hermes API:** `http://localhost:8642`
-- **Caddy proxy:** `https://nickcoury.duckdns.org:8443`
-- **Health check:** `curl https://nickcoury.duckdns.org:8443/health`
+## Architecture
 
-If Caddy is not running:
+~~~text
+Alexa Custom Skill
+      |
+      v
+AWS Lambda ------ DynamoDB / Secrets Manager
+      |
+      +---- Cloudflare Access ---- Alexa Bridge ---- Hermes Agent / Local LLM
+      |
+      +---- Cloudflare Access ---- Nexus Edge :8772
+                                      |
+                                 Queue :8771 / SQLite
+                                      |
+                                  Worker
+                                      |
+                                 Core :8770
+                                      |
+                          Configured local / SSH probes
+~~~
 
-```bash
-~/bin/caddy run --config ~/Caddyfile
-```
+Core and Queue are loopback-only; Edge must remain behind dedicated authentication and appropriate network controls.
 
-## 2. Create the Alexa Skill
+## Requirements
 
-1. Go to [Alexa Developer Console](https://developer.amazon.com/alexa/console/ask)
-2. Click **Create Skill**
-3. Name: `Hermes`
-4. Default language: **English (US)**
-5. Choose **Custom** model
-6. Choose **Alexa-hosted (Node.js)** or **Provision your own** → select **Provision your own**
-7. Click **Create skill**
+- Linux controller host, Python 3.11+, systemd user services and OpenSSH
+- Hermes Agent and a compatible AI model backend
+- Amazon Alexa developer account and compatible Alexa device
+- AWS Lambda, DynamoDB, Secrets Manager, appropriate IAM role
+- Cloudflare Tunnel and Access Service Auth
+- SSH access for optional remote hosts
 
-### Interaction Model
+This is a **staged integration**, not a one-command installer. Follow the [full setup guide](docs/SETUP.md).
 
-1. In the left sidebar, go to **Interaction Model → JSON Editor**
-2. Drag/drop or paste the contents of `skill/interactionModels/custom/en-US.json`
-3. Click **Save Model**, then **Build Model**
+## Configurable host monitoring (v1.3 development)
 
-### Endpoint
+Monitoring targets are specified in a **local** configuration file rather than hardcoded in the application. A sample inventory:
 
-1. Go to **Endpoint** in the left sidebar
-2. Select **AWS Lambda ARN**
-3. Note your **Skill ID** (you'll need it for the Lambda trigger)
-4. Paste your Lambda ARN (see step 3)
-5. Save
-
-## 3. Deploy AWS Lambda
-
-### Create IAM Role
-
-Create a role that Lambda can assume with these permissions:
-
-- `AWSLambdaBasicExecutionRole`
-- Custom inline policy for DynamoDB:
-
-```json
+~~~json
 {
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Action": [
-        "dynamodb:GetItem",
-        "dynamodb:PutItem",
-        "dynamodb:DeleteItem"
-      ],
-      "Resource": "arn:aws:dynamodb:*:*:table/alexa-hermes-sessions"
-    }
-  ]
+  "controller": {
+    "enabled": true,
+    "local": true,
+    "label": "Main Server",
+    "checks": ["services"],
+    "services": ["hermes-gateway.service", "nexus-core.service"]
+  },
+  "gpu-node": {
+    "enabled": true,
+    "label": "GPU Server",
+    "ssh_target": "monitor@gpu-node.example.internal",
+    "checks": ["docker", "nvidia", "ollama"]
+  },
+  "storage-node": {
+    "enabled": false,
+    "label": "Storage Server",
+    "ssh_target": "monitor@storage.example.internal",
+    "checks": []
+  }
 }
-```
+~~~
 
-### Create Lambda Function
+One to eight hosts can be configured. Every reachable host gets RAM, load and root-disk metrics; additional checks are explicitly selected. Alexa only requests a **pre-approved summary**, so spoken input cannot add SSH targets or commands.
 
-1. Go to [AWS Lambda Console](https://console.aws.amazon.com/lambda)
-2. Click **Create function**
-3. Name: `alexa-hermes-lambda`
-4. Runtime: **Python 3.12**
-5. Architecture: **x86_64**
-6. Execution role: use the IAM role above
-7. Click **Create function**
+See [host configuration](docs/CONFIGURATION.md) for the schema, permissions and migration from v1.2.
 
-### Environment Variables
+## Installation and tests
 
-Add these environment variables in the Lambda config:
+On a prepared host, with the required cloud services configured, install the historical stages in order:
 
-| Variable | Value |
-|----------|-------|
-| `HERMES_URL` | `https://nickcoury.duckdns.org:8443/v1/chat/completions` |
-| `MODEL` | `hermes-agent` |
-| `DYNAMODB_TABLE` | `alexa-hermes-sessions` |
-| `SESSION_TTL_MINUTES` | `10` |
-| `MAX_HISTORY` | `20` |
+~~~bash
+cd stages/stage3 && bash install.sh && bash test.sh
+cd ../stage4 && bash install.sh && python3 test.py
+cd ../stage5 && bash install.sh && python3 test.py
+cd ../v1.2 && bash install.sh && python3 test.py
+~~~
 
-### Add Alexa Trigger
+The v1.3 code is a **development candidate** and must be tested before upgrading a functioning installation.
 
-1. In the Lambda designer, click **Add trigger**
-2. Select **Alexa Skills Kit**
-3. Paste your **Skill ID** from the Alexa Developer Console
-4. Click **Add**
+Offline tests:
 
-### Create DynamoDB Table
+~~~bash
+python3 scripts/validate_repo.py
+python3 aws/test_lambda.py
+python3 stages/v1.3/test_generic.py
+~~~
 
-With AWS CLI configured:
+These tests do not establish production readiness or verify remote hosts. Observe each host status and complete a real Alexa job test before publishing a release.
 
-```bash
-./scripts/create-dynamodb-table.sh
-```
+## Voice example
 
-Or manually in the [DynamoDB Console](https://console.aws.amazon.com/dynamodb):
-- Table name: `alexa-hermes-sessions`
-- Partition key: `userId` (String)
-- Enable TTL on attribute: `ttl`
+> **User:** Alexa, open Nexus.  
+> **Nexus:** Nexus online. What can I do for you?  
+> **User:** Check my homelab.  
+> **Nexus:** I've started checking your configured servers. Ask for the result of my last check.  
+> **User:** What is the result of my last check?  
+> **Nexus:** Reports whichever configured hosts responded, were unavailable or are disabled.
 
-### Deploy Code
+## Documentation
 
-```bash
-./scripts/deploy-lambda.sh alexa-hermes-lambda
-```
+- [Setup and prerequisites](docs/SETUP.md)
+- [Generic host configuration](docs/CONFIGURATION.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Alexa model](docs/ALEXA.md)
+- [Operations and backups](docs/OPERATIONS.md)
+- [Security policy](SECURITY.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Roadmap](docs/ROADMAP.md) and [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
 
-Or manually:
-1. Zip `lambda/lambda_function.py`
-2. In Lambda console, upload the zip under **Code → Upload from → .zip file**
+## Contributing and licence
 
-## 4. Test the Skill
+Nexus is [MIT licensed](LICENSE). Changes should use branches and pull requests, with tests and relevant documentation updates. Third-party tools and APIs retain their own licences and terms.
 
-### In the Developer Console
-
-1. Go to **Test** tab
-2. Enable testing for this skill
-3. Type or speak: `open hermes`
-4. Then ask a question
-
-### On Your Echo
-
-1. Open the Alexa app on your phone
-2. Go to **More → Skills & Games → Your Skills → Dev**
-3. Find **Hermes** and enable it
-4. Say: **"Alexa, open Hermes"**
-5. Ask anything: **"What is the capital of France?"**
-
-## 5. Multi-Turn Conversations
-
-The skill keeps conversation history in DynamoDB keyed by your Alexa `userId`, so:
-- You can say **"Alexa, open Hermes"** and continue previous conversations
-- History auto-expires after 10 minutes of inactivity (configurable via `SESSION_TTL_MINUTES`)
-- Say **"clear history"** or **"start over"** to reset
-
-## 6. Cert Renewal
-
-`acme.sh` auto-renews the Let's Encrypt cert. Caddy is reloaded automatically via the `--reloadcmd` hook. No manual action needed.
-
-To force a test renewal:
-
-```bash
-~/.acme.sh/acme.sh --renew -d nickcoury.duckdns.org --force
-```
-
-## Troubleshooting
-
-| Issue | Fix |
-|-------|-----|
-| "Skill not responding" | Check Caddy is running; verify `curl https://nickcoury.duckdns.org:8443/health` from outside your network |
-| "There was a problem with the requested skill's response" | Check CloudWatch Logs for the Lambda function |
-| Lambda timeout | Increase Lambda timeout to 10s; verify Hermes gateway responds quickly |
-| No session memory | Verify DynamoDB table exists and Lambda IAM role has CRUD permissions |
-| Long responses cut off | `MAX_SPEECH_LENGTH` truncates at 4000 chars; adjust env var or use shorter prompts |
-
-## Project Structure
-
-```
-alexa-private-ai/
-├── lambda/
-│   ├── lambda_function.py   # Main Lambda handler
-│   └── requirements.txt     # Python deps (boto3 is built-in)
-├── skill/
-│   ├── skill.json           # Skill manifest
-│   └── interactionModels/
-│       └── custom/
-│           └── en-US.json   # Voice interaction model
-├── scripts/
-│   ├── create-dynamodb-table.sh
-│   └── deploy-lambda.sh
-└── README.md
-```
-
-## TODO / Future
-
-- [ ] Add AudioPlayer support for responses > 90 seconds
-- [ ] Support multiple languages
-- [ ] Add card output for Alexa app display
-- [ ] Whisper audio forwarding for higher-quality STT
-- [ ] Home Assistant integration for smart home context
+The Alexa/Hermes integration was informed by [Alexa Private AI](https://github.com/nickcoury/alexa-private-ai) and works with [Hermes Agent](https://github.com/NousResearch/hermes-agent). This repository must not contain live credentials, SSH private keys or private host inventory.
