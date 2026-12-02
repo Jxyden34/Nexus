@@ -114,6 +114,10 @@ print('CONFIGURED_HOST_VOICE_TEST_OK')
 # Natural language is interpreted conservatively: no arbitrary command execution.
 cases={
     "check everything":("all",None,"overview"),
+    "everything":("all",None,"overview"),
+    "my GPU Server":("host","gpu-server","overview"),
+    "my GPU Server doing":("host","gpu-server","overview"),
+    "remember that DarkMatter runs Ollama":("remember","DarkMatter runs Ollama","overview"),
     "can you check my homelab":("all",None,"overview"),
     "how are all my servers doing":("all",None,"overview"),
     "how is my GPU Server doing":("host","gpu-server","gpu"),
@@ -121,7 +125,7 @@ cases={
     "check Docker on my GPU Server":("host","gpu-server","docker"),
     "tell me the status of my App Server":("host","app-server","overview"),
     "how many containers are running on Blackwall":("host","blackwall","docker"),
-    "remember that my backups run at 2 AM":("remember","my backups run at 2 am","overview"),
+    "remember that my backups run at 2 AM":("remember","my backups run at 2 AM","overview"),
     "can you please remember that the backup disk is encrypted":("remember","the backup disk is encrypted","overview"),
     "what happened to my last check":("last",None,"overview"),
     "tell me about Linux systemd":("chat",None,"overview"),
@@ -148,7 +152,7 @@ with patch.object(lam,'engram_authorised',return_value=True), \
     speech=lam.lambda_handler(query_event("remember that my backups run at 2 AM"),None)['response']['outputSpeech']['ssml']
     assert "Saved that" in speech
     assert engram.call_args.args[0]=="/api/v1/memories"
-    assert engram.call_args.args[1]["content"]=="my backups run at 2 am"
+    assert engram.call_args.args[1]["content"]=="my backups run at 2 AM"
 assert "one-minute system load" in lam.speak_focused_host(
     {'hosts':[{'name':'server-1','label':'Main Server','reachability':'online',
                 'metrics':{'load_1min':1.75},'checks':{}}]},"cpu")
@@ -159,3 +163,12 @@ assert "no available" in lam.speak_focused_host(
     {'hosts':[{'name':'server-1','label':'Main Server','reachability':'online',
                 'metrics':{},'checks':{}}]},"gpu")
 print("NATURAL_LANGUAGE_DISPATCH_OK")
+
+# Explicit sensitive data must not be stored from the voice channel.
+with patch.object(lam,'engram_authorised',return_value=True), \
+     patch.object(lam,'engram_request') as no_write:
+    sensitive=lam.save_memory_fact({'session':{'user':{'userId':'allowed-user'}}},
+                                   'my password is hunter2')
+    assert "won't save" in sensitive["response"]["outputSpeech"]["ssml"]
+    no_write.assert_not_called()
+print("SENSITIVE_VOICE_MEMORY_DENIED_OK")

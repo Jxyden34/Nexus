@@ -276,6 +276,8 @@ def save_memory_fact(event, fact):
     if not isinstance(fact, str) or not (3 <= len(fact.strip()) <= 1000):
         return build_response("Tell me one short thing to remember.")
     fact = fact.strip()
+    if re.search(r"\b(?:password|passphrase|api key|access token|private key|one.time code|credit.card number)\b",fact,re.I):
+        return build_response("I won't save passwords or access credentials through a voice request.")
     payload = {
         "title": fact[:90], "content": fact, "memory_type": "general",
         "source_type": "nexus_voice", "tags": ["nexus", "alexa"],
@@ -324,16 +326,20 @@ def interpret_voice_query(query):
     """A conservative parser: explicit checks/saves only; otherwise ordinary chat."""
     if not isinstance(query,str) or not 1 <= len(query) <= 500:
         return "chat", None, "overview"
-    q=re.sub(r"\s+"," ",query.lower().strip()).rstrip(".!? ")
-    q=re.sub(r"^(?:(?:please|hey nexus|nexus assistant)[, ]+)*","",q)
-    q=re.sub(r"^(?:(?:can|could|would|will) you (?:please )?)","",q)
-    q=re.sub(r"^please ","",q)
+    q=re.sub(r"\s+"," ",query.strip()).rstrip(".!? ")
+    q=re.sub(r"^(?:(?:please|hey nexus|nexus assistant)[, ]+)*","",q,flags=re.I)
+    q=re.sub(r"^(?:(?:can|could|would|will) you (?:please )?)","",q,flags=re.I)
+    q=re.sub(r"^please ","",q,flags=re.I)
     for pat in (r"remember (?:that|this)\s+(.+)",
                 r"save (?:this |the following )?(?:to|in) (?:my )?memory(?: that)?\s+(.+)",
                 r"(?:make a note|note) that\s+(.+)"):
-        match=re.fullmatch(pat,q)
+        match=re.fullmatch(pat,q,flags=re.I)
         if match and len(match.group(1))>=3:
-            return "remember",match.group(1),"overview"
+            return "remember",match.group(1).strip(),"overview"
+
+    q=q.lower()
+    if q in ("everything","my homelab","the homelab","all my servers","all servers","all hosts"):
+        return "all",None,"overview"
 
     if (re.search(r"\b(?:last|latest|previous)\b",q)
             and re.search(r"\b(?:check|job|report|result|scan)\b",q)
@@ -369,12 +375,15 @@ def interpret_voice_query(query):
             alias=re.sub(r"[ _]+","-",name).strip("-")
             if re.fullmatch(r"[a-z][a-z0-9-]{0,49}",alias):
                 return "host",alias,request_focus(q)
-    # A bare named device can arise from ChatIntent's "check {query}" carrier phrase.
-    if re.fullmatch(r"(?:my |the )?[a-z][a-z0-9 _-]{1,48} (?:server|node|host|machine)",q):
-        name=re.sub(r"^(?:my |the )","",q)
-        name=re.sub(r" (?:server|node|host|machine)$","",name)
-        alias=re.sub(r"[ _]+","-",name)
-        return "host",alias,"overview"
+    # Alexa carrier phrases such as "check {query}" and "how is {query}"
+    # can remove the verb before Lambda receives the query slot.
+    bare=q
+    if re.fullmatch(r"(?:my |the )?[a-z][a-z0-9 _-]{1,48} (?:doing|running|looking|performing)",bare):
+        bare=re.sub(r" (?:doing|running|looking|performing)$","",bare)
+    if re.fullmatch(r"(?:my |the )?[a-z][a-z0-9 _-]{1,48} (?:server|node|host|machine)",bare):
+        bare=re.sub(r"^(?:my |the )","",bare)
+        return "host",re.sub(r"[ _]+","-",bare),"overview"
+    return "chat",None,"overview"
     return "chat",None,"overview"
 
 
