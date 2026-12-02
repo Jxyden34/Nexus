@@ -14,7 +14,9 @@ def response(name):
             "reachability": "not_configured" if not HOSTS[name]["enabled"] else "online",
             "metrics": {"memory_percent": 65, "root_disk_percent": 30, "load_1min": 1.1},
             "checks": {"gpus": {"status": "ok", "devices": ["RTX 3060, 3000, 12000, 42"]},
-                       "ollama": {"status": "ok"}}}
+                       "ollama": {"status": "ok"},
+                       "docker": {"status": "ok", "running_count": 1,
+                                  "containers": [{"name": "Jellyfin", "status": "Up 2 hours"}]}}}
     return {"hosts": [item]}
 
 class NaturalTests(unittest.TestCase):
@@ -40,6 +42,8 @@ class NaturalTests(unittest.TestCase):
         self.assertIn("disabled", natural.answer("Check Storage Box")["summary"])
     def test_untrusted_commands_never_execute(self):
         self.assertEqual(natural.answer("Check DarkMatter; rm -rf /")["status"], "ok")
+    def test_named_container(self):
+        self.assertIn("Jellyfin", natural.answer("Is Jellyfin running on DarkMatter?")["summary"])
     def test_long_query_rejected(self):
         with self.assertRaises(ValueError): natural.answer("x"*251)
 

@@ -59,7 +59,7 @@ def _metric(value, suffix):
     return f"{value}{suffix}"
 
 
-def speak(host, focus):
+def speak(host, focus, utterance=""):
     label = host.get("label") or host["name"]
     state = host.get("reachability")
     if state == "not_configured":
@@ -69,6 +69,19 @@ def speak(host, focus):
 
     metrics = host.get("metrics") or {}
     checks = host.get("checks") or {}
+    # Detect references to configured service names or already-reported
+    # Docker containers. The text never becomes an executable command.
+    query = utterance.casefold()
+    if focus == "overview":
+        if any(isinstance(check, dict) and
+               any(isinstance(container, dict) and
+                   re.search(r"(?<!\\w)" + re.escape(str(container.get("name", "")).casefold()) + r"(?!\\w)", query)
+                   for container in check.get("containers", [])[:16])
+               for key, check in checks.items() if key == "docker"):
+            focus = "docker"
+        elif any(key.endswith(".service") and key.removesuffix(".service").casefold() in query
+                 for key in checks):
+            focus = "services"
     if focus == "memory":
         return f"{label} is responding. Memory usage is {_metric(metrics.get('memory_percent'), '%')}."
     if focus == "disk":
@@ -90,6 +103,10 @@ def speak(host, focus):
             return f"{label} is responding. GPU data: {details or 'the query returned no devices'}."
         if focus == "docker":
             count = info.get("running_count")
+            for container in info.get("containers", [])[:16]:
+                name = container.get("name")
+                if isinstance(name, str) and name.casefold() in query:
+                    return f"{label} is responding. Docker lists {name} among its running containers."
             return f"{label} is responding. Docker reports {count if isinstance(count,int) else 'an unknown number of'} running containers."
         if focus == "k3s":
             nodes = info.get("nodes") or []
@@ -102,6 +119,9 @@ def speak(host, focus):
                  if isinstance(item, dict) and key.endswith(".service")}
         if not known:
             return f"{label} is responding, but systemd service checks aren't enabled."
+        for service, details in known.items():
+            if service.removesuffix(".service").casefold() in query:
+                return f"{label} reports {service} as {details.get('state','unknown')}."
         failed = [key.removesuffix(".service") for key, val in known.items() if val.get("status") != "ok"]
         return (f"{label} is responding. {len(known)} configured services checked. " +
                 (", ".join(failed[:3]) + " need attention." if failed else "No explicit service problems were reported."))
@@ -129,14 +149,9 @@ def answer(query, context=None):
         return {"status": "ambiguous", "summary": "That question matches more than one configured server. Please name one."}
     name = next(iter(candidates))
     focus = _focus(utterance)
-    item = monitor(name)["hosts"][0]
+    report = monitor(name)
+    item = report["hosts"][0]
     if item.get("name") != name or item.get("reachability") not in ALLOWED_STATES:
         raise RuntimeError("invalid_monitor_result")
     return {"status": "ok", "host": name, "focus": focus,
-            "summary": speak(item, focus), "checked_at": monitor_time(item)}
-    
-
-def monitor_time(item):
-    # Probe time is not attached to individual hosts by the existing monitor.
-    # Callers must not manufacture a timestamp or pretend results are cached.
-    return None
+            "summary": speak(item, focus, utterance), "checked_at": report.get("checked_at")}
