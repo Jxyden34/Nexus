@@ -6,7 +6,7 @@
 
 Nexus connects an Amazon Alexa custom skill to a locally hosted AI agent, a durable job queue and a restricted tool API. It is designed for **your** servers and services, not one particular homelab or hardware setup.
 
-**Release status:** v1.2.0 is the last verified release. The generic host configuration in v1.3.0 is currently in development and has not been live-verified.
+**Release status:** v1.2.0 is the last verified release. Generic monitoring, Engram memory and natural-language commands are development candidates and have not been live-verified.
 
 ## What Nexus can do
 
@@ -14,7 +14,8 @@ Nexus connects an Amazon Alexa custom skill to a locally hosted AI agent, a dura
 - Queue authenticated jobs in SQLite and retrieve their results by voice.
 - Perform read-only Linux monitoring without exposing arbitrary shell commands.
 - Monitor local and remote hosts over validated, key-based SSH.
-- Optionally check Docker, NVIDIA GPUs, Ollama, systemd services, Kubernetes and Grafana.
+- Optionally check Docker, NVIDIA GPUs, Ollama, systemd services, Kubernetes, Grafana, mounted disks, HTTP endpoints and TCP ports.
+- **In development:** opt-in Engram long-term memory and natural-language commands for approved monitoring targets.
 - Enforce tool, host and argument allowlists at the API and queue boundaries.
 
 Alexa, AWS and Cloudflare are still used for voice transport even when the model runs locally. Nexus does not automatically repair servers or operate smart-home devices.
@@ -52,6 +53,20 @@ Core and Queue are loopback-only; Edge must remain behind dedicated authenticati
 - SSH access for optional remote hosts
 
 This is a **staged integration**, not a one-command installer. Follow the [full setup guide](docs/SETUP.md).
+
+## Natural-language monitoring and memory (development branch)
+
+Nexus can interpret everyday requests such as "How is my GPU Server doing?",
+"Check Docker on my app server", "Check everything" and
+"Remember that my backups happen on Sundays".
+
+Engram retrieval and explicit saving are opt-in, restricted to authorised
+Alexa users. The assistant does **not** store every conversation in Engram.
+Read-only diagnostics are limited to a configured inventory: spoken commands
+cannot add hosts or run arbitrary SSH commands.
+
+See [natural-language commands](docs/NATURAL_LANGUAGE.md) and
+[Engram integration](docs/ENGRAM.md). No live skill changes have been made.
 
 ## Configurable host monitoring (v1.3 development)
 
@@ -121,6 +136,8 @@ These tests do not establish production readiness or verify remote hosts. Observ
 
 - [Setup and prerequisites](docs/SETUP.md)
 - [Generic host configuration](docs/CONFIGURATION.md)
+- [Natural-language voice commands](docs/NATURAL_LANGUAGE.md)
+- [Engram memory integration](docs/ENGRAM.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Alexa model](docs/ALEXA.md)
 - [Operations and backups](docs/OPERATIONS.md)

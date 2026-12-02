@@ -5,9 +5,9 @@
 | v1.0.0 | Released | Alexa conversation foundation |
 | v1.1.0 | Released | Durable background jobs and guarded tools |
 | v1.2.0 | Released, tested in one deployment | Read-only host monitoring and Alexa reporting |
-| v1.3.0 | In development | Generic, locally configurable host inventory and dynamic voice summaries |
+| v1.3.0 | In development | Configurable checks, Engram memory and natural-language dispatch |
 | v1.4.0 | Planned | Monitoring thresholds, detailed diagnostics, dashboards and alerts |
-| v1.5.0 | Planned | Optional long-term memory adapter with user-scoped controls |
+| v1.5.0 | Planned | Engram voice editing/deletion, retention and advanced memory controls |
 | v1.6.0 | Planned | Optional smart-home adapters with explicit permissions |
 | Later | Ideas | Developer CI integrations, plug-in system, multi-user controls |
 
