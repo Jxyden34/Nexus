@@ -389,7 +389,6 @@ def interpret_voice_query(query):
         bare=re.sub(r"^(?:my |the )","",bare)
         return "host",re.sub(r"[ _]+","-",bare),"overview"
     return "chat",None,"overview"
-    return "chat",None,"overview"
 
 
 def handle_launch(event):
