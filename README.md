@@ -6,7 +6,7 @@
 
 Nexus connects an Amazon Alexa custom skill to a locally hosted AI agent, a durable job queue and a restricted tool API. It is designed for **your** servers and services, not one particular homelab or hardware setup.
 
-**Release status:** v1.2.0 is the last verified release. The generic host configuration in v1.3.0 is currently in development and has not been live-verified.
+**Release status:** v1.2.0 is the last confirmed live release. The configurable host support in v1.3 and natural-language monitoring plus optional Engram memory in v1.4 are development candidates, not deployed releases.
 
 ## What Nexus can do
 
@@ -108,9 +108,17 @@ python3 stages/v1.3/test_generic.py
 
 These tests do not establish production readiness or verify remote hosts. Observe each host status and complete a real Alexa job test before publishing a release.
 
+## Natural-language host queries and Engram (v1.4 development)
+
+The new read-only host question router interprets phrases such as **"How's my GPU server?"**, **"What about its GPUs?"**, **"Is Ollama working?"** and **"How much RAM does that server use?"** using locally allowlisted machines and checks. It queues a live job rather than inventing an answer.
+
+Optional Engram integration lets ordinary conversations retrieve memories from your own memory project. **Explicit** "Remember that ..." commands can write a new memory if a separate write-scoped key is configured. Normal chat is never auto-saved.
+
+See [natural-language and Engram guide](docs/NATURAL-LANGUAGE.md), [v1.4 staged deployment](stages/v1.4/README.md), and [host configuration](docs/CONFIGURATION.md). All features remain disabled in the live skill until deliberately deployed and configured.
+
 ## Voice example
 
-> **User:** Alexa, open Nexus.  
+> **User:** Alexa, open Nexus Assistant.  
 > **Nexus:** Nexus online. What can I do for you?  
 > **User:** Check my homelab.  
 > **Nexus:** I've started checking your configured servers. Ask for the result of my last check.  
