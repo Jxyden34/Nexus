@@ -321,10 +321,23 @@ def nexus_job_request(method, path, payload=None):
     if not (path == "/v1/jobs" or re.fullmatch(r"/v1/jobs/[0-9a-f]{32}", path)):
         raise RuntimeError("invalid_jobs_path")
     if method == "POST":
-        if path != "/v1/jobs" or payload not in (
+        if path != "/v1/jobs":
+            raise RuntimeError("invalid_job_request")
+        allowed_summary = payload in (
             {"tool": "nexus.health_summary", "args": {}},
             {"tool": "homelab.summary", "args": {}},
-        ):
+        )
+        allowed_host = (
+            isinstance(payload, dict) and set(payload) == {"tool", "args"}
+            and payload.get("tool") == "homelab.host_status"
+            and isinstance(payload.get("args"), dict)
+            and set(payload["args"]) == {"host"}
+            and isinstance(payload["args"]["host"], str)
+            and re.fullmatch(r"[a-z][a-z0-9-]{0,49}", payload["args"]["host"])
+        )
+        # The queue and Core still independently validate this name
+        # against the operator-owned allowlist before any probe.
+        if not (allowed_summary or allowed_host):
             raise RuntimeError("invalid_job_request")
         body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     elif method == "GET":
@@ -401,6 +414,30 @@ def handle_start_health_job(user_id):
         )
 
 
+
+
+
+def handle_check_host_job(event, user_id):
+    """Select an already-configured host by its spoken alias, never a URL/command."""
+    intent = (event.get("request") or {}).get("intent") or {}
+    name = ((intent.get("slots") or {}).get("host") or {}).get("value", "")
+    if not isinstance(name, str):
+        return build_response("Tell me which configured server to check.")
+    alias = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,49}", alias):
+        return build_response("I didn't recognise that server name.")
+    try:
+        response = nexus_job_request("POST", "/v1/jobs", {
+            "tool": "homelab.host_status", "args": {"host": alias},
+        })
+        job_id = response.get("job_id", "")
+        if response.get("ok") is not True or not isinstance(job_id, str) or not JOB_ID_RE.fullmatch(job_id):
+            raise RuntimeError("unexpected_jobs_response")
+        remember_job(user_id, job_id)
+        return build_response("I've started checking that configured server. Ask for my last result.")
+    except Exception as error:
+        logger.warning("Could not submit configured host check: %s", type(error).__name__)
+        return build_response("I couldn't check that server. Check its name in your monitoring configuration.")
 
 
 def handle_start_homelab_job(user_id):
@@ -486,7 +523,7 @@ def handle_check_job(user_id):
         if state != "completed":
             return build_response("I couldn't read the status of that check.")
         result = job.get("result") or {}
-        if job.get("tool") == "homelab.summary":
+        if job.get("tool") in ("homelab.summary", "homelab.host_status"):
             return build_response(speak_homelab_summary(result))
         services = result.get("services") or []
         allowed_names = {
@@ -514,6 +551,8 @@ def handle_intent(event):
 
     if name == "RememberIntent":
         return handle_remember(event)
+    if name == "CheckHostIntent":
+        return handle_check_host_job(event, user_id)
     if name == "StartHealthJobIntent":
         return handle_start_health_job(user_id)
     if name == "StartHomelabJobIntent":

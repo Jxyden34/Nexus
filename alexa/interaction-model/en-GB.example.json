@@ -17,7 +17,6 @@
             "ask nexus {query}",
             "explain {query}",
             "help me understand {query}",
-            "remember {query}",
             "what is {query}",
             "how does {query}"
           ]
@@ -69,6 +68,21 @@
             "start a homelab health check",
             "check my server health",
             "run a homelab status check"
+          ]
+        },
+        {
+          "name": "CheckHostIntent",
+          "slots": [
+            {
+              "name": "host",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "check host {host}",
+            "check server {host}",
+            "check the status of {host}",
+            "check on {host}"
           ]
         },
         {

@@ -96,3 +96,16 @@ with patch.object(lam,'get_aws_credentials',return_value={'ENGRAM_API_KEY':'test
     else:
         raise AssertionError('Insecure Engram URL accepted')
 print('ENGRAM_MEMORY_TEST_OK')
+
+# Voice can select only configured host aliases; endpoint and queue remain fixed.
+host_event={'session':{'user':{'userId':'same-user'}},
+            'request':{'type':'IntentRequest','intent':{'name':'CheckHostIntent',
+                       'slots':{'host':{'value':'GPU Server'}}}}}
+with patch.object(lam,'nexus_job_request',return_value={'ok':True,'job_id':last_job}) as job_mock:
+    assert 'started checking' in lam.lambda_handler(host_event,None)['response']['outputSpeech']['ssml']
+    assert job_mock.call_args.args[2]=={'tool':'homelab.host_status','args':{'host':'gpu-server'}}
+host_event['request']['intent']['slots']['host']['value']='http://evil.example/'
+with patch.object(lam,'nexus_job_request',return_value={'ok':True,'job_id':last_job}) as job_mock:
+    assert 'recognise' in lam.lambda_handler(host_event,None)['response']['outputSpeech']['ssml']
+    job_mock.assert_not_called()
+print('CONFIGURED_HOST_VOICE_TEST_OK')
