@@ -363,12 +363,18 @@ def interpret_voice_query(query):
         name=re.sub(r"^(?:my |the )","",name)
         name=re.sub(r"(?: server| host| node| machine)$","",name)
         name=re.sub(r"(?: right now| today)$","",name)
-        if name in ("cpu","gpu","ram","memory","disk","docker","storage","services","network","everything","status","health"):
+        if name in ("memory","disk","docker","storage","services","network","everything","status","health") and not re.search(r"(?:server|host|node|machine)$",match.group(1)):
             return "chat",None,"overview"
         if re.fullmatch(r"[a-z][a-z0-9 _-]{0,49}",name):
             alias=re.sub(r"[ _]+","-",name).strip("-")
             if re.fullmatch(r"[a-z][a-z0-9-]{0,49}",alias):
                 return "host",alias,request_focus(q)
+    # A bare named device can arise from ChatIntent's "check {query}" carrier phrase.
+    if re.fullmatch(r"(?:my |the )?[a-z][a-z0-9 _-]{1,48} (?:server|node|host|machine)",q):
+        name=re.sub(r"^(?:my |the )","",q)
+        name=re.sub(r" (?:server|node|host|machine)$","",name)
+        alias=re.sub(r"[ _]+","-",name)
+        return "host",alias,"overview"
     return "chat",None,"overview"
 
 
@@ -588,6 +594,71 @@ def speak_homelab_summary(result):
     return answer
 
 
+
+def latest_job_focus(user_id):
+    """Focused responses use a server-side enum, never a model-generated operation."""
+    try:
+        item=(table.get_item(Key={"userId":"nexus-job:"+user_id}).get("Item") or {})
+        focus=item.get("focus","overview")
+        return focus if focus in NATURAL_FOCUS else "overview"
+    except Exception:
+        return "overview"
+
+
+def speak_focused_host(result,focus):
+    hosts=result.get("hosts") if isinstance(result,dict) else None
+    if not isinstance(hosts,list) or len(hosts)!=1 or not isinstance(hosts[0],dict):
+        return "The single-server check returned an incomplete report."
+    h=hosts[0]
+    name=h.get("label") or h.get("name") or "Server"
+    if not isinstance(name,str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}",name):
+        return "The server check returned an invalid name."
+    if h.get("reachability")!="online":
+        return name+" could not be checked. That does not prove the server is offline."
+    if focus=="overview":
+        return speak_homelab_summary(result)
+    metrics=h.get("metrics") or {}
+    checks=h.get("checks") or {}
+    if not isinstance(metrics,dict) or not isinstance(checks,dict):
+        return "The monitoring report is incomplete."
+    if focus in ("ram","cpu","disk"):
+        key={"ram":"memory_percent","cpu":"load_1min","disk":"root_disk_percent"}[focus]
+        value=metrics.get(key)
+        if type(value) not in (float,int):
+            return name+" did not return a "+focus+" reading."
+        if focus=="cpu":
+            return name+" reports a one-minute system load of "+str(round(value,2))+". This is not CPU percentage."
+        return name+" reports "+("memory" if focus=="ram" else "root disk")+" usage of "+str(round(value,1))+" percent."
+    if focus=="docker":
+        docker=checks.get("docker") or {}
+        count=docker.get("running_count") if isinstance(docker,dict) and docker.get("status")=="ok" else None
+        if type(count) is int:
+            return name+" has "+str(count)+" running Docker containers, excluding stopped containers."
+    if focus=="gpu":
+        gpu=checks.get("gpus") or {}
+        devices=gpu.get("devices") if isinstance(gpu,dict) and gpu.get("status")=="ok" else None
+        if isinstance(devices,list) and devices:
+            readings=[item[:100] for item in devices[:2] if isinstance(item,str)]
+            if readings:
+                return name+"'s GPU readings are "+("; ".join(readings))+". Values are GPU name, VRAM used, total VRAM and utilisation."
+    keys={"ollama":["ollama"],"kubernetes":["k3s"],"grafana":["grafana"]}
+    if focus in keys:
+        selected=[checks[k] for k in keys[focus] if isinstance(checks.get(k),dict)]
+    elif focus in ("services","http","tcp"):
+        prefix={"services":("system:",".service"),"http":("http:",),"tcp":("tcp:",)}[focus]
+        selected=[v for k,v in checks.items() if isinstance(k,str) and k.startswith(prefix) and isinstance(v,dict)]
+    else:
+        selected=[]
+    if selected:
+        states=[x.get("status") for x in selected]
+        if any(x=="warning" for x in states):
+            return name+" reports a warning in its "+focus+" checks."
+        if all(x=="ok" for x in states):
+            return name+"'s configured "+focus+" checks passed."
+        return name+"'s "+focus+" checks were unavailable."
+    return name+" has no available "+focus+" check. Enable that read-only probe in the server inventory."
+
+
 def handle_check_job(user_id):
     try:
         job_id = latest_job_id(user_id)
@@ -603,7 +674,9 @@ def handle_check_job(user_id):
         if state != "completed":
             return build_response("I couldn't read the status of that check.")
         result = job.get("result") or {}
-        if job.get("tool") in ("homelab.summary", "homelab.host_status"):
+        if job.get("tool") == "homelab.host_status":
+            return build_response(speak_focused_host(result, latest_job_focus(user_id)))
+        if job.get("tool") == "homelab.summary":
             return build_response(speak_homelab_summary(result))
         services = result.get("services") or []
         allowed_names = {

@@ -18,7 +18,16 @@
             "explain {query}",
             "help me understand {query}",
             "what is {query}",
-            "how does {query}"
+            "how does {query}",
+            "can you {query}",
+            "could you {query}",
+            "please {query}",
+            "how is {query}",
+            "how are {query}",
+            "check {query}",
+            "tell me if {query}",
+            "what about {query}",
+            "help me {query}"
           ]
         },
         {
