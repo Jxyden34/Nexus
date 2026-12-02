@@ -109,3 +109,53 @@ with patch.object(lam,'nexus_job_request',return_value={'ok':True,'job_id':last_
     assert 'recognise' in lam.lambda_handler(host_event,None)['response']['outputSpeech']['ssml']
     job_mock.assert_not_called()
 print('CONFIGURED_HOST_VOICE_TEST_OK')
+
+
+# Natural language is interpreted conservatively: no arbitrary command execution.
+cases={
+    "check everything":("all",None,"overview"),
+    "can you check my homelab":("all",None,"overview"),
+    "how are all my servers doing":("all",None,"overview"),
+    "how is my GPU Server doing":("host","gpu-server","gpu"),
+    "check host Blackwall":("host","blackwall","overview"),
+    "check Docker on my GPU Server":("host","gpu-server","docker"),
+    "tell me the status of my App Server":("host","app-server","overview"),
+    "how many containers are running on Blackwall":("host","blackwall","docker"),
+    "remember that my backups run at 2 AM":("remember","my backups run at 2 am","overview"),
+    "can you please remember that the backup disk is encrypted":("remember","the backup disk is encrypted","overview"),
+    "what happened to my last check":("last",None,"overview"),
+    "tell me about Linux systemd":("chat",None,"overview"),
+    "do you remember what I said about backups":("chat",None,"overview"),
+    "reboot my server":("chat",None,"overview"),
+    "check https://example.test/":("chat",None,"overview"),
+}
+for request, expected in cases.items():
+    actual=lam.interpret_voice_query(request)
+    assert actual==expected,(request,actual,expected)
+print("NATURAL_LANGUAGE_ROUTING_OK")
+# The actual ChatIntent handler selects only fixed queue tools, never model-proposed commands.
+def query_event(message):
+    return {'session':{'user':{'userId':'same-user'}},
+            'request':{'type':'IntentRequest','intent':{'name':'ChatIntent',
+                       'slots':{'query':{'value':message}}}}}
+with patch.object(lam,'nexus_job_request',return_value={'ok':True,'job_id':last_job}) as jobs:
+    speech=lam.lambda_handler(query_event("how is my GPU Server doing"),None)['response']['outputSpeech']['ssml']
+    assert "started checking" in speech
+    assert jobs.call_args.args[2]=={'tool':'homelab.host_status','args':{'host':'gpu-server'}}
+    assert DATA["nexus-job:same-user"]["focus"]=="gpu"
+with patch.object(lam,'engram_authorised',return_value=True), \
+     patch.object(lam,'engram_request',return_value={'id':'memory-1'}) as engram:
+    speech=lam.lambda_handler(query_event("remember that my backups run at 2 AM"),None)['response']['outputSpeech']['ssml']
+    assert "Saved that" in speech
+    assert engram.call_args.args[0]=="/api/v1/memories"
+    assert engram.call_args.args[1]["content"]=="my backups run at 2 am"
+assert "one-minute system load" in lam.speak_focused_host(
+    {'hosts':[{'name':'server-1','label':'Main Server','reachability':'online',
+                'metrics':{'load_1min':1.75},'checks':{}}]},"cpu")
+assert "running Docker containers" in lam.speak_focused_host(
+    {'hosts':[{'name':'server-1','label':'Main Server','reachability':'online',
+                'metrics':{},'checks':{'docker':{'status':'ok','running_count':5}}}]},"docker")
+assert "no available" in lam.speak_focused_host(
+    {'hosts':[{'name':'server-1','label':'Main Server','reachability':'online',
+                'metrics':{},'checks':{}}]},"gpu")
+print("NATURAL_LANGUAGE_DISPATCH_OK")

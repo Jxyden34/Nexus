@@ -347,7 +347,7 @@ def interpret_voice_query(query):
         return "all",None,"overview"
 
     patterns=(
-        r"(?:check|scan|inspect|monitor) (?:the )?(?:(?:health|status|metrics|performance|cpu|gpu|ram|memory|disk|docker|containers|ollama|kubernetes|grafana|services|ports?|http) (?:of|on|for) )?(?:my |the )?(.+)",
+        r"(?:check|scan|inspect|monitor) (?:my |the )?(?:(?:health|status|metrics|performance|cpu|gpu|ram|memory|disk|docker|containers|ollama|kubernetes|grafana|services|ports?|http) (?:of|on|for) (?:my |the )?)?(.+)",
         r"(?:how is|how's|how are|how're) (?:my |the )?(.+?) (?:doing|running|performing|looking)(?: today| right now)?",
         r"(?:what's|what is|tell me|show me) (?:the )?(?:status|health|cpu|gpu|ram|memory|disk|docker|metrics|performance) (?:of|on|for) (?:my |the )?(.+)",
         r"(?:is|are) (?:my |the )?(.+?) (?:healthy|online|up|down|running|okay|working)",
@@ -361,7 +361,7 @@ def interpret_voice_query(query):
         if name in ("everything","all servers","the homelab","my homelab","all hosts","my servers"):
             return "all",None,"overview"
         name=re.sub(r"^(?:my |the )","",name)
-        name=re.sub(r"(?: server| host| node| machine)$","",name)
+        name=re.sub(r"^(?:server |host |node |machine )","",name)
         name=re.sub(r"(?: right now| today)$","",name)
         if name in ("memory","disk","docker","storage","services","network","everything","status","health") and not re.search(r"(?:server|host|node|machine)$",match.group(1)):
             return "chat",None,"overview"
