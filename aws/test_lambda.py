@@ -172,3 +172,15 @@ with patch.object(lam,'engram_authorised',return_value=True), \
     assert "won't save" in sensitive["response"]["outputSpeech"]["ssml"]
     no_write.assert_not_called()
 print("SENSITIVE_VOICE_MEMORY_DENIED_OK")
+
+
+# Memory excerpts must never gain a SYSTEM role or be persisted in DynamoDB.
+with patch.object(lam,'engram_context',return_value='[1] Archived note - untrusted text'), \
+     patch.object(lam,'call_hermes',return_value='Your backup is scheduled.' ) as model_call:
+    lam.lambda_handler(query_event("tell me about backups"),None)
+    messages=model_call.call_args.args[0]
+    assert sum(item['role']=='system' for item in messages)==1,messages
+    assert messages[-1]['role']=='user' and '[Engram reference data.' in messages[-1]['content']
+    stored=DATA.get("same-user",{}).get("history",[])
+    assert '[Engram reference data' not in json.dumps(stored)
+print("ENGRAM_UNTRUSTED_CONTEXT_TEST_OK")
