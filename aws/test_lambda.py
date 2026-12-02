@@ -117,6 +117,8 @@ cases={
     "everything":("all",None,"overview"),
     "my GPU Server":("host","gpu-server","overview"),
     "my GPU Server doing":("host","gpu-server","overview"),
+    "the status of my App Server":("host","app-server","overview"),
+    "Docker on my GPU Server":("host","gpu-server","docker"),
     "remember that DarkMatter runs Ollama":("remember","DarkMatter runs Ollama","overview"),
     "can you check my homelab":("all",None,"overview"),
     "how are all my servers doing":("all",None,"overview"),

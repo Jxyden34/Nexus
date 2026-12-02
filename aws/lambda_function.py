@@ -355,6 +355,9 @@ def interpret_voice_query(query):
         return "all",None,"overview"
 
     patterns=(
+        # For carrier phrases such as "tell me {query}" or "what is {query}",
+        # Alexa may deliver just "the Docker status on my GPU Server".
+        r"(?:the )?(?:status|health|metrics|performance|cpu|gpu|ram|memory|disk|docker|containers|ollama|kubernetes|grafana|services|ports?|http)(?: (?:usage|temperature|performance|health|status))? (?:of|on|for) (?:my |the )?(.+)",
         r"(?:check|scan|inspect|monitor) (?:my |the )?(?:(?:health|status|metrics|performance|cpu|gpu|ram|memory|disk|docker|containers|ollama|kubernetes|grafana|services|ports?|http) (?:of|on|for) (?:my |the )?)?(.+)",
         r"(?:how is|how's|how are|how're) (?:my |the )?(.+?) (?:doing|running|performing|looking)(?: today| right now)?",
         r"(?:what's|what is|tell me|show me) (?:the )?(?:status|health|cpu|gpu|ram|memory|disk|docker|metrics|performance) (?:of|on|for) (?:my |the )?(.+)",
