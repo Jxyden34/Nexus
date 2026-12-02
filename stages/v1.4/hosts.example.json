@@ -1,0 +1,42 @@
+{
+  "controller": {
+    "enabled": true,
+    "local": true,
+    "label": "Main Server",
+    "checks": [
+      "services"
+    ],
+    "services": [
+      "hermes-gateway.service",
+      "hermes-alexa.service",
+      "nexus-core.service"
+    ]
+  },
+  "gpu-node": {
+    "enabled": false,
+    "label": "GPU Server",
+    "ssh_target": "monitor@gpu-node.example.internal",
+    "checks": [
+      "docker",
+      "nvidia",
+      "ollama"
+    ]
+  },
+  "apps-node": {
+    "enabled": false,
+    "label": "App Server",
+    "ssh_target": "monitor@apps-node.example.internal",
+    "checks": [
+      "docker",
+      "grafana"
+    ]
+  },
+  "cluster-node": {
+    "enabled": false,
+    "label": "Cluster Server",
+    "ssh_target": "monitor@cluster-node.example.internal",
+    "checks": [
+      "kubernetes"
+    ]
+  }
+}

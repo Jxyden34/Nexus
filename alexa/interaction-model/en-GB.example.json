@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "nexus",
+      "invocationName": "nexus assistant",
       "intents": [
         {
           "name": "ChatIntent",
@@ -17,9 +17,26 @@
             "ask nexus {query}",
             "explain {query}",
             "help me understand {query}",
-            "remember {query}",
             "what is {query}",
-            "how does {query}"
+            "how does {query}",
+            "check {query}",
+            "how is {query}",
+            "hows {query}",
+            "what about {query}",
+            "is {query}"
+          ]
+        },
+        {
+          "name": "RememberFactIntent",
+          "slots": [
+            {
+              "name": "fact",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "remember that {fact}",
+            "remember {fact}"
           ]
         },
         {

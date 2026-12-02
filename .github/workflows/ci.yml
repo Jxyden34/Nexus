@@ -1,0 +1,32 @@
+name: Nexus CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate files and static syntax
+        run: python3 scripts/validate_repo.py
+      - name: Mocked Alexa and Engram tests
+        run: python3 aws/test_lambda.py
+      - name: Configurable monitoring tests
+        run: python3 stages/v1.3/test_generic.py
+      - name: Natural-language monitoring tests
+        run: python3 stages/v1.4/test_natural.py
+      - name: Shell syntax
+        shell: bash
+        run: |
+          for f in scripts/*.sh stages/*/install.sh stages/*/rollback.sh; do
+            if [[ -f "$f" ]]; then bash -n "$f"; fi
+          done
