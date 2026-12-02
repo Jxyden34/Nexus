@@ -75,7 +75,7 @@ def speak(host, focus, utterance=""):
     if focus == "overview":
         if any(isinstance(check, dict) and
                any(isinstance(container, dict) and
-                   re.search(r"(?<!\\w)" + re.escape(str(container.get("name", "")).casefold()) + r"(?!\\w)", query)
+                   re.search(r"(?<!\w)" + re.escape(str(container.get("name", "")).casefold()) + r"(?!\w)", query)
                    for container in check.get("containers", [])[:16])
                for key, check in checks.items() if key == "docker"):
             focus = "docker"
