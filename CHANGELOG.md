@@ -9,6 +9,10 @@ Tagged releases follow semantic-style version numbers. The v1.0 to v1.2 entries 
 - Added a new v1.3 installation stage, example configuration, offline tests and migration notes.
 - Updated README and documentation for reuse on different self-hosted systems.
 - Added GitHub Actions baseline CI checks and a generic encrypted backup helper.
+- Added opt-in Engram context retrieval and explicit voice memory saving through project-scoped REST credentials.
+- Added conservative natural-language routing and focused spoken results for approved host checks.
+- Added HTTP/TCP, disk-mount and system-service read-only probes.
+- Replaced unsafe legacy Lambda deployment defaults with an explicit code-only update script.
 - **Not yet live-verified or tagged as a stable release.**
 
 ## v1.2.0: 2026-12-02

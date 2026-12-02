@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "nexus",
+      "invocationName": "nexus assistant",
       "intents": [
         {
           "name": "ChatIntent",
@@ -17,9 +17,30 @@
             "ask nexus {query}",
             "explain {query}",
             "help me understand {query}",
-            "remember {query}",
             "what is {query}",
-            "how does {query}"
+            "how does {query}",
+            "can you {query}",
+            "could you {query}",
+            "please {query}",
+            "how is {query}",
+            "how are {query}",
+            "check {query}",
+            "tell me if {query}",
+            "what about {query}",
+            "help me {query}"
+          ]
+        },
+        {
+          "name": "RememberIntent",
+          "slots": [
+            {
+              "name": "memory",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "remember that {memory}",
+            "save to memory {memory}"
           ]
         },
         {
@@ -56,6 +77,21 @@
             "start a homelab health check",
             "check my server health",
             "run a homelab status check"
+          ]
+        },
+        {
+          "name": "CheckHostIntent",
+          "slots": [
+            {
+              "name": "host",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "check host {host}",
+            "check server {host}",
+            "check the status of {host}",
+            "check on {host}"
           ]
         },
         {

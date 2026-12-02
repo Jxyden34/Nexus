@@ -8,7 +8,7 @@ import os
 import sqlite3
 import time
 import uuid
-from nexus_homelab import allowed_hosts
+from nexus_homelab import resolve_host
 from pathlib import Path
 
 STATE_DIR = Path.home() / '.local' / 'state' / 'nexus'
@@ -37,8 +37,12 @@ def validate_tool(tool, args):
         if set(args) != {'service'} or args.get('service') not in ALLOWED_SERVICES:
             raise ValueError('service_not_allowlisted')
     elif tool == 'homelab.host_status':
-        if set(args) != {'host'} or not isinstance(args.get('host'), str) or args['host'] not in allowed_hosts():
+        if set(args) != {'host'} or not isinstance(args.get('host'), str) or not isinstance(args['host'], str):
             raise ValueError('host_not_allowlisted')
+        try:
+            resolve_host(args["host"])
+        except PermissionError:
+            raise ValueError('host_not_allowlisted') from None
     return tool, args
 
 

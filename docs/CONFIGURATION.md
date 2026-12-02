@@ -75,3 +75,44 @@ Do not assume the old fixed-role checks are automatically migrated. Read [v1.3 s
 ## Security model
 
 The host file is the allowlist, not a route for Alexa to request arbitrary endpoints. The queue and Core both reject unknown tool names and unknown host aliases. Disabled hosts are not contacted. Cloudflare, AWS and Lambda should not receive SSH identities, host target lists, arbitrary commands or local secret files.
+
+
+## Extended read-only diagnostics (development candidate)
+
+The operator can also configure HTTP/TCP probes, mounted filesystems and
+system-level systemd units. These run on the monitored machine, not in Lambda.
+
+Example entries inside a host profile:
+
+~~~json
+{
+  "checks": ["http", "tcp", "mounts", "system_services"],
+  "http_checks": [
+    {"name": "app-health", "url": "https://app.example.com/health"}
+  ],
+  "tcp_checks": [
+    {"name": "ssh", "host": "127.0.0.1", "port": 22}
+  ],
+  "mounts": ["/", "/srv/data"],
+  "system_services": ["ssh.service"]
+}
+~~~
+
+Use these fields alongside the required enabled/local/ssh_target/label fields
+in the actual hosts.json file. This example is a **fragment**, not an entire
+inventory.
+
+- HTTP requests do not follow redirects. Plain HTTP is limited to localhost
+  targets; public/nonlocal requests must use HTTPS.
+- TCP performs a short connection test to explicitly configured host/port
+  pairs.
+- Mounts report disk usage and do not write or repair filesystems.
+- system_services checks explicitly listed system units using systemctl
+  is-active, with no service restarts.
+- Invalid or undeclared profiles, paths and destinations are rejected by
+  configuration validation.
+
+Never let Alexa transcription or an AI model fill these endpoints dynamically.
+Avoid probing systems or ports you do not own or administer. See
+[Natural-language commands](NATURAL_LANGUAGE.md) for how speech maps to these
+pre-approved checks.

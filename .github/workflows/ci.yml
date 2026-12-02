@@ -1,0 +1,30 @@
+name: Nexus CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate repository sources
+        run: python3 scripts/validate_repo.py
+      - name: Alexa Lambda and natural-language regression tests
+        run: python3 aws/test_lambda.py
+      - name: Offline host configuration checks
+        run: python3 stages/v1.3/test_generic.py
+      - name: Shell syntax
+        shell: bash
+        run: |
+          for f in scripts/*.sh stages/*/install.sh stages/*/rollback.sh; do
+            if [[ -f "$f" ]]; then bash -n "$f"; fi
+          done

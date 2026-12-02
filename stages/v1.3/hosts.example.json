@@ -4,12 +4,19 @@
     "local": true,
     "label": "Main Server",
     "checks": [
-      "services"
+      "services",
+      "http"
     ],
     "services": [
       "hermes-gateway.service",
       "hermes-alexa.service",
       "nexus-core.service"
+    ],
+    "http_checks": [
+      {
+        "name": "nexus-core",
+        "url": "http://127.0.0.1:8770/health"
+      }
     ]
   },
   "gpu-node": {
@@ -28,7 +35,23 @@
     "ssh_target": "monitor@apps-node.example.internal",
     "checks": [
       "docker",
-      "grafana"
+      "grafana",
+      "tcp",
+      "system_services",
+      "mounts"
+    ],
+    "tcp_checks": [
+      {
+        "name": "ssh",
+        "host": "127.0.0.1",
+        "port": 22
+      }
+    ],
+    "system_services": [
+      "ssh.service"
+    ],
+    "mounts": [
+      "/"
     ]
   },
   "cluster-node": {

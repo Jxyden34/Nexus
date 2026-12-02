@@ -69,3 +69,120 @@ with patch.object(lam.urllib.request,'urlopen',side_effect=urlopen):
     assert "couldn&#x27;t start" in ask('StartHomelabJobIntent')
     print('PASS insecure job endpoint rejected')
 print('LAMBDA_V12_OK')
+
+
+# Engram is disabled by default. Verify opt-in, scoped retrieval, and explicit save.
+from unittest.mock import MagicMock
+assert lam.ENGRAM_ENABLED is False
+event={'session':{'user':{'userId':'allowed-user'}},'request':{'type':'IntentRequest','intent':{'name':'RememberIntent','slots':{'memory':{'value':'The backup window is 2 AM'}}}}}
+assert 'not enabled' in lam.handle_remember(event)['response']['outputSpeech']['ssml']
+lam.ENGRAM_ENABLED=True
+lam.ENGRAM_URL='https://memory.example.test'
+lam.ENGRAM_ALLOWED_USER_IDS=frozenset({'allowed-user'})
+assert lam.engram_authorised(event)
+assert not lam.engram_authorised({'session':{'user':{'userId':'other'}}})
+assert not lam.engram_authorised({'session':{'sessionId':'allowed-user'}})
+with patch.object(lam,'engram_request',side_effect=[{'id':'test-memory-id'}, {'items':[{'id':'a'}],'context':'[1] A saved preference'}]) as mock_memory:
+    assert 'Saved that' in lam.handle_remember(event)['response']['outputSpeech']['ssml']
+    assert 'saved preference' in lam.engram_context(event,'What do I prefer?')
+    assert mock_memory.call_args_list[0].args[0] == '/api/v1/memories'
+    assert mock_memory.call_args_list[1].args[0] == '/api/v1/intelligence/context'
+lam.ENGRAM_URL='http://untrusted.example.test'
+with patch.object(lam,'get_aws_credentials',return_value={'ENGRAM_API_KEY':'test-secret-long-enough','CF_ACCESS_CLIENT_ID':'dummy','CF_ACCESS_CLIENT_SECRET':'dummy'}):
+    try:
+        lam.engram_request('/api/v1/memories', {'title':'x'})
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError('Insecure Engram URL accepted')
+print('ENGRAM_MEMORY_TEST_OK')
+
+# Voice can select only configured host aliases; endpoint and queue remain fixed.
+host_event={'session':{'user':{'userId':'same-user'}},
+            'request':{'type':'IntentRequest','intent':{'name':'CheckHostIntent',
+                       'slots':{'host':{'value':'GPU Server'}}}}}
+with patch.object(lam,'nexus_job_request',return_value={'ok':True,'job_id':last_job}) as job_mock:
+    assert 'started checking' in lam.lambda_handler(host_event,None)['response']['outputSpeech']['ssml']
+    assert job_mock.call_args.args[2]=={'tool':'homelab.host_status','args':{'host':'gpu-server'}}
+host_event['request']['intent']['slots']['host']['value']='http://evil.example/'
+with patch.object(lam,'nexus_job_request',return_value={'ok':True,'job_id':last_job}) as job_mock:
+    assert 'recognise' in lam.lambda_handler(host_event,None)['response']['outputSpeech']['ssml']
+    job_mock.assert_not_called()
+print('CONFIGURED_HOST_VOICE_TEST_OK')
+
+
+# Natural language is interpreted conservatively: no arbitrary command execution.
+cases={
+    "check everything":("all",None,"overview"),
+    "everything":("all",None,"overview"),
+    "my GPU Server":("host","gpu-server","overview"),
+    "my GPU Server doing":("host","gpu-server","overview"),
+    "the status of my App Server":("host","app-server","overview"),
+    "Docker on my GPU Server":("host","gpu-server","docker"),
+    "remember that DarkMatter runs Ollama":("remember","DarkMatter runs Ollama","overview"),
+    "can you check my homelab":("all",None,"overview"),
+    "how are all my servers doing":("all",None,"overview"),
+    "how is my GPU Server doing":("host","gpu-server","gpu"),
+    "check host Blackwall":("host","blackwall","overview"),
+    "check Docker on my GPU Server":("host","gpu-server","docker"),
+    "tell me the status of my App Server":("host","app-server","overview"),
+    "how many containers are running on Blackwall":("host","blackwall","docker"),
+    "remember that my backups run at 2 AM":("remember","my backups run at 2 AM","overview"),
+    "can you please remember that the backup disk is encrypted":("remember","the backup disk is encrypted","overview"),
+    "what happened to my last check":("last",None,"overview"),
+    "tell me about Linux systemd":("chat",None,"overview"),
+    "do you remember what I said about backups":("chat",None,"overview"),
+    "reboot my server":("chat",None,"overview"),
+    "check https://example.test/":("chat",None,"overview"),
+}
+for request, expected in cases.items():
+    actual=lam.interpret_voice_query(request)
+    assert actual==expected,(request,actual,expected)
+print("NATURAL_LANGUAGE_ROUTING_OK")
+# The actual ChatIntent handler selects only fixed queue tools, never model-proposed commands.
+def query_event(message):
+    return {'session':{'user':{'userId':'same-user'}},
+            'request':{'type':'IntentRequest','intent':{'name':'ChatIntent',
+                       'slots':{'query':{'value':message}}}}}
+with patch.object(lam,'nexus_job_request',return_value={'ok':True,'job_id':last_job}) as jobs:
+    speech=lam.lambda_handler(query_event("how is my GPU Server doing"),None)['response']['outputSpeech']['ssml']
+    assert "started checking" in speech
+    assert jobs.call_args.args[2]=={'tool':'homelab.host_status','args':{'host':'gpu-server'}}
+    assert DATA["nexus-job:same-user"]["focus"]=="gpu"
+with patch.object(lam,'engram_authorised',return_value=True), \
+     patch.object(lam,'engram_request',return_value={'id':'memory-1'}) as engram:
+    speech=lam.lambda_handler(query_event("remember that my backups run at 2 AM"),None)['response']['outputSpeech']['ssml']
+    assert "Saved that" in speech
+    assert engram.call_args.args[0]=="/api/v1/memories"
+    assert engram.call_args.args[1]["content"]=="my backups run at 2 AM"
+assert "one-minute system load" in lam.speak_focused_host(
+    {'hosts':[{'name':'server-1','label':'Main Server','reachability':'online',
+                'metrics':{'load_1min':1.75},'checks':{}}]},"cpu")
+assert "running Docker containers" in lam.speak_focused_host(
+    {'hosts':[{'name':'server-1','label':'Main Server','reachability':'online',
+                'metrics':{},'checks':{'docker':{'status':'ok','running_count':5}}}]},"docker")
+assert "no available" in lam.speak_focused_host(
+    {'hosts':[{'name':'server-1','label':'Main Server','reachability':'online',
+                'metrics':{},'checks':{}}]},"gpu")
+print("NATURAL_LANGUAGE_DISPATCH_OK")
+
+# Explicit sensitive data must not be stored from the voice channel.
+with patch.object(lam,'engram_authorised',return_value=True), \
+     patch.object(lam,'engram_request') as no_write:
+    sensitive=lam.save_memory_fact({'session':{'user':{'userId':'allowed-user'}}},
+                                   'my password is hunter2')
+    assert "won't save" in sensitive["response"]["outputSpeech"]["ssml"]
+    no_write.assert_not_called()
+print("SENSITIVE_VOICE_MEMORY_DENIED_OK")
+
+
+# Memory excerpts must never gain a SYSTEM role or be persisted in DynamoDB.
+with patch.object(lam,'engram_context',return_value='[1] Archived note - untrusted text'), \
+     patch.object(lam,'call_hermes',return_value='Your backup is scheduled.' ) as model_call:
+    lam.lambda_handler(query_event("tell me about backups"),None)
+    messages=model_call.call_args.args[0]
+    assert sum(item['role']=='system' for item in messages)==1,messages
+    assert messages[-1]['role']=='user' and '[Engram reference data.' in messages[-1]['content']
+    stored=DATA.get("same-user",{}).get("history",[])
+    assert '[Engram reference data' not in json.dumps(stored)
+print("ENGRAM_UNTRUSTED_CONTEXT_TEST_OK")
