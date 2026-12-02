@@ -89,13 +89,18 @@ with patch.object(lam.urllib.request,'urlopen',side_effect=urlopen):
     assert 'GPU data: RTX 3060' in ask('CheckJobIntent')
     assert 'check that now' in ask_query('What about its GPUs?')
     assert job_type['args']['context']=="How's DarkMatter doing?"
+    assert 'check that now' in ask_query('its GPUs')
+    assert job_type['args']['context']=="How's DarkMatter doing?"
     assert 'GPU data: RTX 3060' in ask('CheckJobIntent')
     print('PASS read-only named-host and contextual follow-up questions')
 
     lam.ENGRAM_URL='https://engram.example.test'
     lam.ENGRAM_PROJECT_ID='00000000-0000-4000-8000-000000000001'
     assert 'Conversational reply' in ask_query('Tell me what Docker is')
-    assert 'Saved that to Engram' in ask_query('Remember that I prefer local models')
+    remember_event={'session':{'user':{'userId':'same-user'}},'request':{
+        'type':'IntentRequest','intent':{'name':'RememberFactIntent',
+        'slots':{'fact':{'value':'I prefer local models'}}}}}
+    assert 'Saved that to Engram' in lam.lambda_handler(remember_event,None)['response']['outputSpeech']['ssml']
     assert 'Manage or delete' in ask_query('Forget memory')
     print('PASS Engram read-only recall, explicit write and deletion guard')
 

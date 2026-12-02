@@ -318,7 +318,7 @@ def _looks_like_server_question(question, prior):
     if any(re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", q) for alias in NEXUS_HOST_ALIASES):
         return True
     followup = bool(prior) and (
-        q.startswith(("what about", "and its", "and the", "how about", "is it")) and
+        q.startswith(("what about", "and its", "and the", "how about", "is it", "its ", "the ", "their ")) and
         bool(re.search(r"\b(gpu|ram|memory|disk|cpu|load|docker|container|ollama|grafana|kubernetes|k3s|service|status)\b", q))
     )
     if followup:
@@ -332,7 +332,7 @@ def _looks_like_server_question(question, prior):
 
 def handle_natural_monitoring(user_id, question, prior):
     args = {"query": question[:250]}
-    is_followup = bool(prior) and question.lower().startswith(("what about", "and its", "and the", "how about", "is it"))
+    is_followup = bool(prior) and question.lower().startswith(("what about", "and its", "and the", "how about", "is it", "its ", "the ", "their "))
     if is_followup:
         args["context"] = prior[:250]
     try:
@@ -584,6 +584,9 @@ def handle_intent(event):
     name = intent.get("name", "")
     user_id = get_user_id(event)
 
+    if name == "RememberFactIntent":
+        fact = (((intent.get("slots") or {}).get("fact") or {}).get("value") or "")
+        return engram_remember(fact) if isinstance(fact, str) else build_response("Please tell me what to remember.")
     if name == "StartHealthJobIntent":
         return handle_start_health_job(user_id)
     if name == "StartHomelabJobIntent":
