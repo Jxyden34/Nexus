@@ -270,14 +270,12 @@ def engram_context(event, question):
         logger.warning("Memory recall skipped: %s", type(error).__name__)
         return None
 
-def handle_remember(event):
+def save_memory_fact(event, fact):
     if not engram_authorised(event):
         return build_response("Long-term memory is not enabled for this Alexa account.")
-    intent = (event.get("request") or {}).get("intent") or {}
-    value = ((intent.get("slots") or {}).get("memory") or {}).get("value", "")
-    if not isinstance(value, str) or not (3 <= len(value.strip()) <= 1000):
+    if not isinstance(fact, str) or not (3 <= len(fact.strip()) <= 1000):
         return build_response("Tell me one short thing to remember.")
-    fact = value.strip()
+    fact = fact.strip()
     payload = {
         "title": fact[:90], "content": fact, "memory_type": "general",
         "source_type": "nexus_voice", "tags": ["nexus", "alexa"],
@@ -291,6 +289,87 @@ def handle_remember(event):
     except Exception as error:
         logger.warning("Memory save failed: %s", type(error).__name__)
         return build_response("I couldn't save that to long-term memory. Please try again later.")
+
+
+def handle_remember(event):
+    intent = (event.get("request") or {}).get("intent") or {}
+    value = ((intent.get("slots") or {}).get("memory") or {}).get("value", "")
+    return save_memory_fact(event, value)
+
+
+
+# Natural requests are mapped to known, read-only tools. The model cannot grant
+# itself host access, invent SSH destinations or execute generated commands.
+NATURAL_FOCUS = frozenset(("overview","cpu","ram","disk","docker","gpu","ollama","kubernetes","grafana","services","http","tcp"))
+
+def request_focus(text):
+    for focus,pattern in (
+        ("docker",r"\bdocker\b|\bcontainers?\b"),
+        ("gpu",r"\bgpus?\b|\bnvidia\b"),
+        ("ram",r"\bram\b|\bmemory (?:usage|consumption)\b"),
+        ("cpu",r"\bcpu\b|\bload average\b"),
+        ("disk",r"\bdisk\b|\bstorage\b|\bmounts?\b"),
+        ("ollama",r"\bollama\b"),
+        ("kubernetes",r"\bkubernetes\b|\bk3s\b|\bk8s\b"),
+        ("grafana",r"\bgrafana\b"),
+        ("services",r"\bservices?\b|\bsystemd\b"),
+        ("http",r"\bhttp\b|\bwebsite\b|\bapi\b"),
+        ("tcp",r"\bports?\b|\btcp\b")):
+        if re.search(pattern,text):
+            return focus
+    return "overview"
+
+
+def interpret_voice_query(query):
+    """A conservative parser: explicit checks/saves only; otherwise ordinary chat."""
+    if not isinstance(query,str) or not 1 <= len(query) <= 500:
+        return "chat", None, "overview"
+    q=re.sub(r"\s+"," ",query.lower().strip()).rstrip(".!? ")
+    q=re.sub(r"^(?:(?:please|hey nexus|nexus assistant)[, ]+)*","",q)
+    q=re.sub(r"^(?:(?:can|could|would|will) you (?:please )?)","",q)
+    q=re.sub(r"^please ","",q)
+    for pat in (r"remember (?:that|this)\s+(.+)",
+                r"save (?:this |the following )?(?:to|in) (?:my )?memory(?: that)?\s+(.+)",
+                r"(?:make a note|note) that\s+(.+)"):
+        match=re.fullmatch(pat,q)
+        if match and len(match.group(1))>=3:
+            return "remember",match.group(1),"overview"
+
+    if (re.search(r"\b(?:last|latest|previous)\b",q)
+            and re.search(r"\b(?:check|job|report|result|scan)\b",q)
+            and re.search(r"\b(?:what|how|show|tell|status|result|done|finished|check|is|was|has)\b",q)):
+        return "last",None,"overview"
+
+    all_hosts=r"(?:everything|my (?:entire |whole )?homelab|the homelab|my (?:servers|hosts|infrastructure)|all (?:my |the )?(?:servers|hosts|nodes|machines))"
+    if re.fullmatch(r"(?:check|scan|monitor|inspect|show (?:the )?status of)\s+"+all_hosts,q):
+        return "all",None,"overview"
+    if re.fullmatch(r"(?:how (?:are|is)|what is the status of)\s+"+all_hosts+r"(?: doing| running)?",q):
+        return "all",None,"overview"
+
+    patterns=(
+        r"(?:check|scan|inspect|monitor) (?:the )?(?:(?:health|status|metrics|performance|cpu|gpu|ram|memory|disk|docker|containers|ollama|kubernetes|grafana|services|ports?|http) (?:of|on|for) )?(?:my |the )?(.+)",
+        r"(?:how is|how's|how are|how're) (?:my |the )?(.+?) (?:doing|running|performing|looking)(?: today| right now)?",
+        r"(?:what's|what is|tell me|show me) (?:the )?(?:status|health|cpu|gpu|ram|memory|disk|docker|metrics|performance) (?:of|on|for) (?:my |the )?(.+)",
+        r"(?:is|are) (?:my |the )?(.+?) (?:healthy|online|up|down|running|okay|working)",
+        r"(?:how many|how much) .+? (?:on|for) (?:my |the )?(.+)",
+    )
+    for pattern in patterns:
+        match=re.fullmatch(pattern,q)
+        if not match:
+            continue
+        name=match.group(1).strip()
+        if name in ("everything","all servers","the homelab","my homelab","all hosts","my servers"):
+            return "all",None,"overview"
+        name=re.sub(r"^(?:my |the )","",name)
+        name=re.sub(r"(?: server| host| node| machine)$","",name)
+        name=re.sub(r"(?: right now| today)$","",name)
+        if name in ("cpu","gpu","ram","memory","disk","docker","storage","services","network","everything","status","health"):
+            return "chat",None,"overview"
+        if re.fullmatch(r"[a-z][a-z0-9 _-]{0,49}",name):
+            alias=re.sub(r"[ _]+","-",name).strip("-")
+            if re.fullmatch(r"[a-z][a-z0-9-]{0,49}",alias):
+                return "host",alias,request_focus(q)
+    return "chat",None,"overview"
 
 
 def handle_launch(event):
@@ -371,13 +450,14 @@ def nexus_job_request(method, path, payload=None):
         raise RuntimeError("jobs_connection_failed") from None
 
 
-def remember_job(user_id, job_id):
+def remember_job(user_id, job_id, focus='overview'):
     if not JOB_ID_RE.fullmatch(job_id):
         raise RuntimeError("invalid_job_id")
     # Separate DynamoDB row, so existing conversation PutItem cannot erase job tracking.
     table.put_item(Item={
         "userId": "nexus-job:" + user_id,
         "jobId": job_id,
+        "focus": focus if focus in NATURAL_FOCUS else "overview",
         "ttl": int(time.time()) + 86400,
         "updatedAt": int(time.time()),
     })
@@ -417,10 +497,10 @@ def handle_start_health_job(user_id):
 
 
 
-def handle_check_host_job(event, user_id):
+def handle_check_host_job(event, user_id, host_override=None, focus='overview'):
     """Select an already-configured host by its spoken alias, never a URL/command."""
     intent = (event.get("request") or {}).get("intent") or {}
-    name = ((intent.get("slots") or {}).get("host") or {}).get("value", "")
+    name = host_override if host_override is not None else ((intent.get("slots") or {}).get("host") or {}).get("value", "")
     if not isinstance(name, str):
         return build_response("Tell me which configured server to check.")
     alias = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
@@ -433,7 +513,7 @@ def handle_check_host_job(event, user_id):
         job_id = response.get("job_id", "")
         if response.get("ok") is not True or not isinstance(job_id, str) or not JOB_ID_RE.fullmatch(job_id):
             raise RuntimeError("unexpected_jobs_response")
-        remember_job(user_id, job_id)
+        remember_job(user_id, job_id, focus)
         return build_response("I've started checking that configured server. Ask for my last result.")
     except Exception as error:
         logger.warning("Could not submit configured host check: %s", type(error).__name__)
@@ -579,6 +659,16 @@ def handle_intent(event):
     query = (slots.get("query") or {}).get("value", "")
     if not isinstance(query, str) or not query.strip():
         return build_response("What would you like to ask Nexus?", reprompt="What would you like to ask?")
+
+    action, value, focus = interpret_voice_query(query)
+    if action == "remember":
+        return save_memory_fact(event,value)
+    if action == "host":
+        return handle_check_host_job(event,user_id,host_override=value,focus=focus)
+    if action == "all":
+        return handle_start_homelab_job(user_id)
+    if action == "last":
+        return handle_check_job(user_id)
 
     history = get_session_history(user_id)
     history.append({"role": "user", "content": query.strip()})
