@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "nexus",
+      "invocationName": "nexus assistant",
       "intents": [
         {
           "name": "ChatIntent",
@@ -20,6 +20,19 @@
             "remember {query}",
             "what is {query}",
             "how does {query}"
+          ]
+        },
+        {
+          "name": "RememberIntent",
+          "slots": [
+            {
+              "name": "memory",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "remember that {memory}",
+            "save to memory {memory}"
           ]
         },
         {

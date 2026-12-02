@@ -69,3 +69,30 @@ with patch.object(lam.urllib.request,'urlopen',side_effect=urlopen):
     assert "couldn&#x27;t start" in ask('StartHomelabJobIntent')
     print('PASS insecure job endpoint rejected')
 print('LAMBDA_V12_OK')
+
+
+# Engram is disabled by default. Verify opt-in, scoped retrieval, and explicit save.
+from unittest.mock import MagicMock
+assert lam.ENGRAM_ENABLED is False
+event={'session':{'user':{'userId':'allowed-user'}},'request':{'type':'IntentRequest','intent':{'name':'RememberIntent','slots':{'memory':{'value':'The backup window is 2 AM'}}}}}
+assert 'not enabled' in lam.handle_remember(event)['response']['outputSpeech']['ssml']
+lam.ENGRAM_ENABLED=True
+lam.ENGRAM_URL='https://memory.example.test'
+lam.ENGRAM_ALLOWED_USER_IDS=frozenset({'allowed-user'})
+assert lam.engram_authorised(event)
+assert not lam.engram_authorised({'session':{'user':{'userId':'other'}}})
+assert not lam.engram_authorised({'session':{'sessionId':'allowed-user'}})
+with patch.object(lam,'engram_request',side_effect=[{'id':'test-memory-id'}, {'items':[{'id':'a'}],'context':'[1] A saved preference'}]) as mock_memory:
+    assert 'Saved that' in lam.handle_remember(event)['response']['outputSpeech']['ssml']
+    assert 'saved preference' in lam.engram_context(event,'What do I prefer?')
+    assert mock_memory.call_args_list[0].args[0] == '/api/v1/memories'
+    assert mock_memory.call_args_list[1].args[0] == '/api/v1/intelligence/context'
+lam.ENGRAM_URL='http://untrusted.example.test'
+with patch.object(lam,'get_aws_credentials',return_value={'ENGRAM_API_KEY':'test-secret-long-enough','CF_ACCESS_CLIENT_ID':'dummy','CF_ACCESS_CLIENT_SECRET':'dummy'}):
+    try:
+        lam.engram_request('/api/v1/memories', {'title':'x'})
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError('Insecure Engram URL accepted')
+print('ENGRAM_MEMORY_TEST_OK')
